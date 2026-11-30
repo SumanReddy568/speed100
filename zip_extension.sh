@@ -88,13 +88,18 @@ zip -r "$ZIP_FILE" * \
     -x "CHANGELOG.md" \
     -x "PRIVACY_POLICY.md"
 
-# Notify analytics worker of the new version
-echo "Notifying analytics worker of new version $NEW_VERSION..."
-curl -X POST https://multi-product-analytics.sumanreddy568.workers.dev/api/latest-version \
+# Notify open-api-worker of the new version. ADMIN_API_KEY = the worker's admin
+# API key (GitHub secret; generate/rotate it at /admin/versions). A failure
+# warns but never blocks the release.
+echo "Notifying open-api-worker of new version $NEW_VERSION..."
+if curl -fsS -X POST https://open-api-worker.sumanreddy568.workers.dev/api/latest-version \
      -H "Content-Type: application/json" \
-     -H "Authorization: Bearer analytics-secret-key-2024" \
-     -d "{\"source\": \"speed100\", \"version\": \"$NEW_VERSION\", \"publish\": true}"
-echo "Notification sent."
+     -H "Authorization: Bearer ${ADMIN_API_KEY}" \
+     -d "{\"source\": \"speed100\", \"version\": \"$NEW_VERSION\", \"publish\": true}"; then
+  echo "Notification sent."
+else
+  echo "::warning::Version publish to open-api-worker failed (is the ADMIN_API_KEY secret set?)"
+fi
 
 # Configure git
 git config --global user.name "GitHub Actions"

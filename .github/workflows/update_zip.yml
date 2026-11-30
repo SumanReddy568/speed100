@@ -22,6 +22,8 @@ jobs:
         sudo apt-get install -y jq zip
         
     - name: Run zip script
+      env:
+        ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
       run: |
         chmod +x zip_extension.sh
         ./zip_extension.sh
