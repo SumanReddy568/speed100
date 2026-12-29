@@ -34,9 +34,8 @@
  *     always skipped DNS. Fix: resolve 'cloudflare.com' via Google DoH every time.
  *
  * 7.  IP + Geo fetched in parallel (Promise.allSettled):
- *     Was serial (ipify → ipwho). Fix: fire both at the same time and join.
- *     Also adds ipapi.co as a self-contained fallback that returns IP + geo in one
- *     call, so if ipify is slow the whole block still finishes quickly.
+ *     ipwho.is and ipinfo.io each return IP + geo in one call; they race and
+ *     the first complete answer wins.
  *
  * 8.  Local IP via RTCPeerConnection — properly awaited:
  *     The original returned `networkInfo` before the ICE candidate callback fired,
@@ -82,7 +81,7 @@ SpeedTest.prototype.getNetworkInfo = async function () {
         }
 
         // Fresh resource-timing buffer, so step 4 reads the DNS lookup of *this*
-        // run's first Catalyst request (the long-lived SW would otherwise fill it).
+        // run's first speed-server request (the long-lived SW would otherwise fill it).
         performance.clearResourceTimings?.();
 
         // ── 1. Network Information API ────────────────────────────────────────
@@ -97,8 +96,7 @@ SpeedTest.prototype.getNetworkInfo = async function () {
         }
 
         // ── 2. IP + Geo — parallel fetch ──────────────────────────────────────
-        //    Strategy A: ipify (IP only) + ipwho.is (geo) in parallel.
-        //    Strategy B: ipapi.co/json as a single-call fallback if A is slow/fails.
+        //    ipwho.is and ipinfo.io race; the first complete IP+geo answer wins.
         await (async () => {
             const TIMEOUT = 5_000;
 
@@ -107,39 +105,16 @@ SpeedTest.prototype.getNetworkInfo = async function () {
                 new Promise((_, r) => setTimeout(() => r(new Error('timeout')), TIMEOUT)),
             ]);
 
-            // Fire strategy A and B simultaneously; use whichever finishes first
-            // with a complete IP+geo payload.
-            const strategyA = async () => {
-                const ipRes = await race(fetch('https://api.ipify.org?format=json', { mode: 'cors' }));
-                if (!ipRes.ok) throw new Error(`ipify ${ipRes.status}`);
-                const { ip } = await ipRes.json();
-
-                // Get geo for this IP — throw if missing so Strategy B can win if it has geo
-                const geoRes = await race(fetch(`https://ipwho.is/${ip}`, { mode: 'cors' }));
-                if (!geoRes.ok) throw new Error(`ipwho ${geoRes.status}`);
-                const geo = await geoRes.json();
-                if (geo?.success === false) throw new Error('ipwho failed');
-                return { ip, geo };
+            // ipwho.is/ (no IP) returns the caller's own IP + geo in one call.
+            const ipwho = async () => {
+                const res = await race(fetch('https://ipwho.is/', { mode: 'cors' }));
+                if (!res.ok) throw new Error(`ipwho ${res.status}`);
+                const geo = await res.json();
+                if (geo?.success === false || !geo.ip) throw new Error('ipwho failed');
+                return { ip: geo.ip, geo };
             };
 
-            const strategyB = async () => {
-                const res = await race(fetch('https://ipapi.co/json/', { mode: 'cors' }));
-                if (!res.ok) throw new Error(`ipapi ${res.status}`);
-                const d = await res.json();
-                if (!d.ip || !d.country_name) throw new Error('ipapi incomplete');
-                return {
-                    ip : d.ip,
-                    geo: {
-                        country  : d.country_name,
-                        city     : d.city,
-                        region   : d.region,
-                        timezone : { id: d.timezone },
-                        connection: { isp: d.org },
-                    },
-                };
-            };
-
-            const strategyC = async () => {
+            const ipinfo = async () => {
                 const res = await race(fetch('https://ipinfo.io/json', { mode: 'cors' }));
                 if (!res.ok) throw new Error(`ipinfo ${res.status}`);
                 const d = await res.json();
@@ -156,29 +131,7 @@ SpeedTest.prototype.getNetworkInfo = async function () {
                 };
             };
 
-            // Catalyst /info first; the legacy race only runs if it fails or has no ISP/geo.
-            const catalyst = async () => {
-                const res = await race(fetch(`${self.CATALYST_BASE}/info`, { mode: 'cors', cache: 'no-store' }));
-                if (!res.ok) throw new Error(`catalyst ${res.status}`);
-                const d = await res.json();
-                if (!d.ip || !d.isp || !d.country) throw new Error('catalyst info incomplete');
-                return {
-                    ip : d.ip,
-                    geo: {
-                        country  : d.country,
-                        city     : d.city,
-                        region   : d.region,
-                        timezone : d.timezone,
-                        connection: { isp: d.isp, org: d.org },
-                    },
-                };
-            };
-
-            const result = await catalyst()
-                .catch(e => {
-                    console.warn('Catalyst info failed, using legacy lookups:', e.message);
-                    return Promise.any([strategyA(), strategyB(), strategyC()]);
-                })
+            const result = await Promise.any([ipwho(), ipinfo()])
                 .catch(() => null);
 
             if (result) {
@@ -214,14 +167,14 @@ SpeedTest.prototype.getNetworkInfo = async function () {
             ));
         }
 
-        // ── 4. DNS latency — the user's resolver looking up the Catalyst host ─
-        //    Read from Resource Timing of the first Catalyst request this run
+        // ── 4. DNS latency — the user's resolver looking up the speed host ────
+        //    Read from Resource Timing of the first speed-server request this run
         //    (needs Timing-Allow-Origin on the server). 0 ms = answered from cache.
-        const firstCatalyst = performance.getEntriesByType?.('resource')
-            .find(e => e.name.startsWith(self.CATALYST_BASE));
-        if (firstCatalyst) {
+        const firstSpeedReq = performance.getEntriesByType?.('resource')
+            .find(e => e.name.startsWith(self.SPEED_BASE));
+        if (firstSpeedReq) {
             networkInfo.dns        = 'System DNS';
-            networkInfo.dnsLatency = Math.round(firstCatalyst.domainLookupEnd - firstCatalyst.domainLookupStart);
+            networkInfo.dnsLatency = Math.round(firstSpeedReq.domainLookupEnd - firstSpeedReq.domainLookupStart);
         }
 
         // ── 5. Bufferbloat — measured, not estimated ──────────────────────────
@@ -259,7 +212,7 @@ SpeedTest.prototype.getNetworkInfo = async function () {
 
 // ── testLatency ───────────────────────────────────────────────────────────────
 /**
- * Measures RTT against our Catalyst server only (no fallback, by design).
+ * Measures RTT against the Cloudflare speed server only (no fallback, by design).
  * Collects 10 samples, trims the 2 fastest and 2 slowest (outlier removal),
  * then reports median of the remaining 6.
  *
@@ -269,9 +222,9 @@ SpeedTest.prototype.getNetworkInfo = async function () {
  */
 SpeedTest.prototype.testLatency = async function () {
     const ENDPOINT = {
-        url          : `${self.CATALYST_BASE}/__down?bytes=1`,
-        name         : 'Zoho Catalyst (India)',
-        organization : 'Zoho Corporation',
+        url          : `${self.SPEED_BASE}/__down?bytes=1`,
+        name         : 'Cloudflare Speed',
+        organization : 'Cloudflare, Inc.',
     };
 
     const TOTAL_SAMPLES   = 10;
@@ -353,8 +306,8 @@ SpeedTest.prototype.testLatency = async function () {
 SpeedTest.prototype._measureBufferbloat = async function (idlePingMs) {
     try {
         // Same server as the idle ping, so loaded − idle compares like with like.
-        const LOAD_URL  = `${self.CATALYST_BASE}/__down?bytes=${4 * 1024 * 1024}&_bloat=${Date.now()}`;
-        const PROBE_URL = `${self.CATALYST_BASE}/__down?bytes=1`;
+        const LOAD_URL  = `${self.SPEED_BASE}/__down?bytes=${4 * 1024 * 1024}&_bloat=${Date.now()}`;
+        const PROBE_URL = `${self.SPEED_BASE}/__down?bytes=1`;
         const SAMPLES   = 5;
 
         // Start the background load (fire-and-forget)

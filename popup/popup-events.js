@@ -1,6 +1,6 @@
 /**
  * Event Handlers and Listeners
- * Handles user interactions, messaging, and collapsible sections
+ * Handles user interactions, messaging, and tab navigation
  *
  * Feedback logic is delegated to window.FeedbackService (popup-feedback-service.js).
  */
@@ -10,10 +10,9 @@ window.PopupEvents = {
     this.setupSpeedTestHandlers();
     this.setupSettingsHandlers();
     this.setupLoadTestHandlers();
-    this.setupCollapsibleHandlers();
+    this.setupTabs();
     this.setupMessageListener();
-    this.setupPromoBannerHandlers();
-    this.setupAdditionalToolsHandlers();
+    this.setupRateUsHandler();
     this.setupModalCloseHandlers();
     this.setupFeedbackHandlers();
     this.checkFeedbackStatus();
@@ -54,7 +53,7 @@ window.PopupEvents = {
       if (window.Analytics?.trackSpeedTest) window.Analytics.trackSpeedTest();
 
       elements.testStatus.textContent = "Starting test...";
-      elements.testStatus.style.color = "#666";
+      elements.testStatus.style.color = "#a6a39a";
       elements.runTestBtn.disabled = true;
       elements.runTestBtn.textContent = "Testing...";
 
@@ -293,66 +292,30 @@ window.PopupEvents = {
     });
   },
 
-  setupCollapsibleHandlers() {
-    const sections = [
-      {
-        id: "speed-history-header",
-        elementSelector: ".speed-history-graph",
-        storageKey: "speedHistoryCollapsed",
-        updateFn: () => window.PopupCharts.updateHistoryGraph(),
+  setupTabs() {
+    // Refresh data-heavy views when they're opened (they were refreshed on expand before).
+    const onOpen = {
+      history: () => {
+        window.PopupCharts.updateHistoryGraph();
+        window.PopupCharts.updateLoadHistory();
       },
-      {
-        id: "load-history-header",
-        elementSelector: ".load-history-graph",
-        storageKey: "loadHistoryCollapsed",
-        updateFn: () => window.PopupCharts.updateLoadHistory(),
-      },
-      {
-        id: "network-info-header",
-        elementSelector: ".network-info",
-        storageKey: "networkInfoCollapsed",
-      },
-      {
-        id: "ai-insights-header",
-        elementSelector: ".ai-insights",
-        storageKey: "aiInsightsCollapsed",
-        updateFn: () => window.PopupAI.updateContent(),
-      },
-      {
-        id: "additional-tools-header",
-        elementSelector: ".additional-tools",
-        storageKey: "additionalToolsCollapsed",
-      },
-    ];
-
-    sections.forEach((section) => {
-      const header = document.getElementById(section.id);
-      const contentElement = document.querySelector(section.elementSelector);
-      if (header && contentElement) {
-        header.addEventListener("click", () => {
-          const isNowCollapsed = contentElement.classList.toggle("collapsed");
-          if (!isNowCollapsed && section.updateFn) {
-            setTimeout(section.updateFn, 300);
-          }
-          chrome.storage.local.set({ [section.storageKey]: isNowCollapsed });
+      insights: () => window.PopupAI.updateContent(),
+    };
+    const items = document.querySelectorAll(".bottom-nav .nav-item");
+    items.forEach((item) => {
+      item.addEventListener("click", () => {
+        const tab = item.dataset.tab;
+        items.forEach((i) => {
+          i.classList.toggle("active", i === item);
+          i.setAttribute("aria-selected", i === item);
         });
-      }
+        document.querySelectorAll(".tab-view").forEach((view) => {
+          view.classList.toggle("active", view.dataset.view === tab);
+        });
+        document.querySelector(".tab-views").scrollTop = 0;
+        if (onOpen[tab]) requestAnimationFrame(onOpen[tab]);
+      });
     });
-
-    // Initialize collapsed states
-    chrome.storage.local.get(
-      sections.map((s) => s.storageKey),
-      (result) => {
-        sections.forEach((section) => {
-          const contentElement = document.querySelector(
-            section.elementSelector,
-          );
-          if (contentElement && result[section.storageKey]) {
-            contentElement.classList.add("collapsed");
-          }
-        });
-      },
-    );
   },
 
   setupMessageListener() {
@@ -408,80 +371,14 @@ window.PopupEvents = {
     });
   },
 
-  setupPromoBannerHandlers() {
-    const rateUsLink = document.querySelector(".promo-link.rate");
-    const aiAgentsLink = document.querySelector(".promo-link.ai");
-    const promoBanner = document.getElementById("promotional-banner");
-    const promoClose = document.getElementById("promo-close");
-
-    const updateStatus = () => {
-      const rateUsClicked =
-        localStorage.getItem("promoRateUsClicked") === "true";
-      const aiAgentsClicked =
-        localStorage.getItem("promoAiAgentsClicked") === "true";
-      if (rateUsClicked && rateUsLink) rateUsLink.classList.add("clicked");
-      if (aiAgentsClicked && aiAgentsLink)
-        aiAgentsLink.classList.add("clicked");
-
-      if (rateUsClicked && aiAgentsClicked) promoBanner.classList.add("hidden");
-      else promoBanner.classList.remove("hidden");
-
-      const bannerTitle = promoBanner.querySelector("h4");
-      if (bannerTitle) {
-        if (rateUsClicked && !aiAgentsClicked)
-          bannerTitle.textContent = "🤖 Check out our AI agents too!";
-        else if (aiAgentsClicked && !rateUsClicked)
-          bannerTitle.textContent = "⭐ Don't forget to rate us!";
-        else if (!rateUsClicked && !aiAgentsClicked)
-          bannerTitle.textContent = "✨ Help us improve & discover more!";
-      }
-    };
-
-    updateStatus();
-
+  setupRateUsHandler() {
+    const rateUsLink = document.querySelector(".rate-link");
     if (rateUsLink) {
       rateUsLink.addEventListener("click", () => {
-        localStorage.setItem("promoRateUsClicked", "true");
         if (window.Analytics?.trackRateUsClick)
-          window.Analytics.trackRateUsClick("promo_banner");
-        updateStatus();
+          window.Analytics.trackRateUsClick("settings");
       });
     }
-
-    if (aiAgentsLink) {
-      aiAgentsLink.addEventListener("click", () => {
-        localStorage.setItem("promoAiAgentsClicked", "true");
-        if (window.Analytics?.trackAIAgentHubClick)
-          window.Analytics.trackAIAgentHubClick("promo_banner");
-        updateStatus();
-      });
-    }
-
-    if (promoClose) {
-      promoClose.addEventListener("click", (e) => {
-        e.preventDefault();
-        promoBanner.classList.add("hidden");
-        localStorage.setItem("promoBannerClosed", "true");
-      });
-    }
-  },
-
-  setupAdditionalToolsHandlers() {
-    const toolsLinks = document.querySelectorAll(
-      ".additional-tools .tool-link",
-    );
-    toolsLinks.forEach((link) => {
-      link.addEventListener("click", () => {
-        const text = link.textContent.trim().toLowerCase();
-        if (text.includes("ai")) {
-          if (window.Analytics?.trackAIAgentHubClick)
-            window.Analytics.trackAIAgentHubClick("additional_tools");
-        } else {
-          if (window.Analytics?.trackMultiWebSpeedTestClick)
-            window.Analytics.trackMultiWebSpeedTestClick("additional_tools");
-        }
-      });
-    });
   },
 
   setupModalCloseHandlers() {

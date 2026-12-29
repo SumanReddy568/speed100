@@ -167,14 +167,6 @@ async function shouldSkipAutomatedTest() {
 }
 
 // Function to check if user is authenticated (background version)
-async function checkAuth() {
-    return new Promise((resolve) => {
-        chrome.storage.local.get(['user_id'], function (result) {
-            resolve(!!result.user_id);
-        });
-    });
-}
-
 // Function to send progress updates
 function sendProgress(message, speeds, networkInfo = null) {
     // Check if online before proceeding
@@ -205,16 +197,6 @@ function sendProgress(message, speeds, networkInfo = null) {
 
 // Function to run speed test and update results
 async function runSpeedTest(isAutomated = false) {
-    // Check authentication before running
-    const isAuthenticated = await checkAuth();
-    if (!isAuthenticated) {
-        if (!isAutomated) {
-            console.warn('Manual speed test requested but user is not logged in.');
-        }
-        updateBadge(null); // Clear badge if not authenticated
-        return null;
-    }
-
     // Metered-connection / data-cap guard — automated tests only. A manual test
     // is an explicit user action, so it always runs (and still counts usage).
     if (isAutomated) {
@@ -376,14 +358,7 @@ async function runSpeedTest(isAutomated = false) {
 }
 
 // Initialize extension
-chrome.runtime.onInstalled.addListener(async () => {
-    const isAuthenticated = await checkAuth();
-    if (isAuthenticated) {
-        chrome.action.setBadgeText({ text: '0' });
-    } else {
-        chrome.action.setBadgeText({ text: '' });
-    }
-
+chrome.runtime.onInstalled.addListener(() => {
     chrome.storage.sync.get(['testInterval'], function (result) {
         const interval = result.testInterval || '30';
         if (interval !== '0') {

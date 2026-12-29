@@ -55,9 +55,8 @@ window.PopupSpeedometer = {
             const defsDownload = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
             defsDownload.innerHTML = `
                 <linearGradient id="download-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#f44336" />
-                    <stop offset="50%" stop-color="#ff9800" />
-                    <stop offset="100%" stop-color="#4caf50" />
+                    <stop offset="0%" stop-color="#c15f3c" />
+                    <stop offset="100%" stop-color="#e89a7c" />
                 </linearGradient>
             `;
             downloadSVG.insertBefore(defsDownload, downloadSVG.firstChild);
@@ -67,9 +66,8 @@ window.PopupSpeedometer = {
             const defsUpload = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
             defsUpload.innerHTML = `
                 <linearGradient id="upload-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#2196f3" />
-                    <stop offset="50%" stop-color="#03a9f4" />
-                    <stop offset="100%" stop-color="#00bcd4" />
+                    <stop offset="0%" stop-color="#8b95f0" />
+                    <stop offset="100%" stop-color="#cdd2fb" />
                 </linearGradient>
             `;
             uploadSVG.insertBefore(defsUpload, uploadSVG.firstChild);

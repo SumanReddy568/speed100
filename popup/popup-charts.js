@@ -54,14 +54,14 @@ window.PopupCharts = {
             const downloadHeight = (test.downloadSpeed / 1000000 / maxSpeed) * graphHeight;
             const uploadHeight = (test.uploadSpeed / 1000000 / maxSpeed) * graphHeight;
 
-            ctx.fillStyle = '#4caf50';
+            ctx.fillStyle = '#d97757';
             ctx.fillRect(x, rect.height - padding.bottom - downloadHeight, barWidth, downloadHeight);
 
-            ctx.fillStyle = '#2196f3';
+            ctx.fillStyle = '#b1b9f9';
             ctx.fillRect(x + barWidth + barGap, rect.height - padding.bottom - uploadHeight, barWidth, uploadHeight);
 
-            ctx.fillStyle = '#fff';
-            ctx.font = '10px Arial';
+            ctx.fillStyle = '#faf9f5';
+            ctx.font = '10px ui-monospace, Menlo, monospace';
             ctx.textAlign = 'center';
 
             ctx.fillText(`${(test.downloadSpeed / 1000000).toFixed(1)}`, x + barWidth / 2, rect.height - padding.bottom - downloadHeight - 5);
@@ -73,7 +73,7 @@ window.PopupCharts = {
             timeLabels.appendChild(timeLabel);
         });
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
         ctx.lineWidth = 1;
         for (let i = 0; i <= 5; i++) {
             const y = rect.height - padding.bottom - (i * graphHeight / 5);
@@ -82,7 +82,7 @@ window.PopupCharts = {
             ctx.lineTo(rect.width - padding.right, y);
             ctx.stroke();
 
-            ctx.fillStyle = '#666';
+            ctx.fillStyle = '#a6a39a';
             ctx.textAlign = 'right';
             ctx.fillText(`${(maxSpeed * i / 5).toFixed(0)}`, padding.left - 5, y + 4);
         }

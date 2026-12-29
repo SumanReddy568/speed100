@@ -8,8 +8,8 @@ window.PopupApp = {
   config: {
     downloadMaxSpeed: 300,
     uploadMaxSpeed: 300,
-    minRotation: -90,
-    maxRotation: 90,
+    minRotation: -135,
+    maxRotation: 135,
     refreshInterval: 30000,
     maxHistoryItems: 3,
   },

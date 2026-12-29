@@ -71,7 +71,7 @@ document.addEventListener("DOMContentLoaded", function () {
         // Show initial message
         elements.testStatus.textContent =
           "Run your first speed test to get started!";
-        elements.testStatus.style.color = "#666";
+        elements.testStatus.style.color = "#a6a39a";
 
         // If the most recent background event was a skipped automatic test
         // (metered connection / data cap), surface why — even though the popup

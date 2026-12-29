@@ -161,7 +161,7 @@ window.FeedbackService = {
 
     elements.submitFeedback.disabled = true;
     elements.feedbackStatus.textContent = "Sending...";
-    elements.feedbackStatus.style.color = "#666";
+    elements.feedbackStatus.style.color = "#a6a39a";
 
     let userInfo = { userId: "anonymous", email: null, userHash: null };
     try {

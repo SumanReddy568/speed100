@@ -67,16 +67,8 @@ class SpeedTest {
         this.uploadChunkSize   =  4 * 1024 * 1024; // 4 MB per upload request
 
         // ── Endpoints ─────────────────────────────────────────────────────────
-        // Catalyst first; if a stage measures nothing there, it re-runs on the next one.
-        this.catalystBase = self.CATALYST_BASE;
-        this.downloadEndpoints = [
-            { type: 'catalyst'   },
-            { type: 'cloudflare' },
-            { type: 'hetzner'    },
-        ];
-        this.currentDownloadEndpointIndex = 0;
-        this.uploadEndpoints = [`${this.catalystBase}/__up`, 'https://speed.cloudflare.com/__up'];
-        this.uploadEndpoint  = this.uploadEndpoints[0];
+        this.speedBase = self.SPEED_BASE;
+        this.uploadEndpoint = `${this.speedBase}/__up`;
 
         this.progressCallback = null;
 
@@ -88,26 +80,8 @@ class SpeedTest {
     // ── URL helpers ──────────────────────────────────────────────────────────
 
     getCurrentDownloadUrl(bytes, id = 0, offset = 0) {
-        const ep    = this.downloadEndpoints[this.currentDownloadEndpointIndex]
-                   ?? this.downloadEndpoints[0];
         const nonce = `${Date.now()}_${id}_${offset}`;
-
-        if (ep.type === 'hetzner') {
-            return `https://speed.hetzner.de/100MB.bin?t=${nonce}`;
-        }
-        if (ep.type === 'catalyst') {
-            return `${this.catalystBase}/__down?bytes=${bytes}&t=${nonce}`;
-        }
-        // default → cloudflare
-        return `https://speed.cloudflare.com/__down?bytes=${bytes}&t=${nonce}`;
-    }
-
-    switchToNextDownloadEndpoint() {
-        if (this.currentDownloadEndpointIndex < this.downloadEndpoints.length - 1) {
-            this.currentDownloadEndpointIndex++;
-            return true;
-        }
-        return false;
+        return `${this.speedBase}/__down?bytes=${bytes}&t=${nonce}`;
     }
 
     setProgressCallback(callback) {
@@ -118,13 +92,8 @@ class SpeedTest {
     // ── Download test ────────────────────────────────────────────────────────
 
     async testDownloadSpeed() {
-        this.currentDownloadEndpointIndex = 0; // every run starts on Catalyst
         this.downloadSpeed = 0;
         await this._downloadOnce();
-        if (!this.downloadSpeed && this.switchToNextDownloadEndpoint()) {
-            console.warn('Catalyst download measured nothing, falling back to legacy endpoint');
-            await this._downloadOnce();
-        }
         return this.downloadSpeed;
     }
 
@@ -211,12 +180,7 @@ class SpeedTest {
 
     async testUploadSpeed() {
         this.uploadSpeed = 0;
-        for (const endpoint of this.uploadEndpoints) {
-            this.uploadEndpoint = endpoint;
-            await this._uploadOnce();
-            if (this.uploadSpeed) break;
-            console.warn(`Upload to ${endpoint} measured nothing, trying next endpoint`);
-        }
+        await this._uploadOnce();
         return this.uploadSpeed;
     }
 
@@ -462,7 +426,7 @@ class SpeedTest {
         if (!this.baselinePing || this._bloatBlocked) return;
         try {
             const start    = performance.now();
-            const response = await fetch(`${this.catalystBase}/ping`, {
+            const response = await fetch(`${this.speedBase}/__down?bytes=1`, {
                 mode  : 'cors',
                 cache : 'no-store',
             });
@@ -479,7 +443,7 @@ class SpeedTest {
     // ── Private helpers ───────────────────────────────────────────────────────
 
     /**
-     * Fetch with automatic 429 retry + endpoint fallback.
+     * Fetch with automatic 429 retry.
      * Returns a Response on success, or null if permanently rate-limited.
      */
     async _fetchWithRetry(urlFn, controller, maxRetries = 4) {
@@ -496,14 +460,8 @@ class SpeedTest {
         }
 
         if (response.status === 429) {
-            if (this.switchToNextDownloadEndpoint()) {
-                console.warn('Switching to fallback endpoint…');
-                response = await fetch(urlFn(), { signal: controller.signal, mode: 'cors' });
-            }
-            if (response.status === 429) {
-                console.warn('Permanently rate limited, skipping stream.');
-                return null;
-            }
+            console.warn('Permanently rate limited, skipping stream.');
+            return null;
         }
 
         if (!response.ok) throw new Error(`HTTP ${response.status}`);

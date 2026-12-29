@@ -11,11 +11,7 @@
     "notifications"
   ],
   "host_permissions": [
-    "https://speedtest-50047022332.catalystappsail.in/*",
     "https://speed.cloudflare.com/*",
-    "https://speed.hetzner.de/*",
-    "https://api.ipify.org/*",
-    "https://ipapi.co/*",
     "https://ipinfo.io/*",
     "https://ipwho.is/*",
     "https://openrouter.ai/*",
