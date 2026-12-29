@@ -1,3 +1,6 @@
+## [1.4.7] - 2026-12-29
+- re designed ui v2
+
 ## [1.4.6] - 2026-10-20
 - feat: measure ping, jitter, loss, bloat and DNS against Catalyst only
 
